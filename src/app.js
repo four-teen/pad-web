@@ -20,6 +20,7 @@ const deleteModal = new bootstrap.Modal(byId('admin-delete-modal'));
 const adminPages = { account: 1, office: 1, official: 1 };
 const accountRoleIds = ['admin', 'ovp_pad', 'ovp_central_records', 'sksu_officials'];
 const moduleRoleIds = ['ovp_pad', 'ovp_central_records', 'sksu_officials'];
+const recordsFileCodesHash = '#doc_router/management/file-codes';
 let adminTab = 'overview';
 let adminLoadRequest = 0;
 let pendingDeletion = null;
@@ -33,7 +34,7 @@ const officeStatistics = createStatistics({ state, api, byId, escapeHtml, format
 const presidentView = createPresidentView({ state, api, byId, escapeHtml, formatDate, downloadDocument, signOut,
   switchRole: () => showRolePicker(true).catch((error) => { byId('role-error').textContent = error.message; byId('role-error').classList.remove('d-none'); }) });
 const databaseManagement = createDatabaseManagement({ state, api, byId, escapeHtml, formatDate, isAdministrator, refreshAdmin: loadAdmin, downloadBackup: downloadAdministrativeBackup });
-const fileCodeSettings = createFileCodeSettings({ api, byId, escapeHtml, isAdministrator });
+const fileCodeSettings = createFileCodeSettings({ api, byId, escapeHtml, endpoint: fileCodeSettingsEndpoint });
 const attachmentPreview = createAttachmentPreview({ state, byId, loadFile: loadDocumentFile });
 const recordsManagement = createRecordsManagement({ state, api, byId, escapeHtml, formatDate, changeSection, openDocument });
 const officeRouting = createDocRouter({ state, api, byId, escapeHtml, formatDate, showNotice, apiState, changeSection, uploadModal, refreshAdmin: loadAdmin,
@@ -192,15 +193,17 @@ async function enterAccountRole(role, requestedHash = '') {
     && (hashPath === '#admin/documents' || hashPath.startsWith('#admin/document/'));
   const requestedTab = hashPath.split('/')[1];
   const statisticsRequested = hashPath === '#statistics' || ['#doc_router/statistics', '#routing/statistics'].includes(hashPath);
+  const recordsFileCodesRequested = hashPath === recordsFileCodesHash;
   const routingRequested = isRoutingRole(role)
-    ? hashPath === '#doc_router' || hashPath.startsWith('#doc_router/')
+    ? !recordsFileCodesRequested && (hashPath === '#doc_router' || hashPath.startsWith('#doc_router/'))
     : adminTypeRoute || hashPath.startsWith('#routing/') || hashPath === '#documents';
   if (role === 'admin' && ['overview', 'accounts', 'offices', 'officials', 'file-codes', 'database'].includes(requestedTab)) adminTab = requestedTab;
   const isDetail = routingRequested && requestedTab === 'document';
   if (adminTypeRoute) officeRouting.setDocumentType(hashParameters.get('type'), hashParameters.get('travel') || 'ongoing');
   else if (routingRequested && !isDetail && !statisticsRequested) officeRouting.setQueue(requestedTab || 'all');
   const useQueue = routingRequested && requestedTab && !isDetail && !statisticsRequested;
-  const landing = statisticsRequested ? 'statistics' : useQueue || isDetail ? 'documents' : isRoutingRole(role) || hashPath === '#dashboard' ? 'dashboard' : 'admin';
+  const landing = recordsFileCodesRequested && isCentralRecords() ? 'file-codes'
+    : statisticsRequested ? 'statistics' : useQueue || isDetail ? 'documents' : isRoutingRole(role) || hashPath === '#dashboard' ? 'dashboard' : 'admin';
   changeSection(landing);
   if (adminTypeRoute && !isDetail) window.history.replaceState(null, '', officeRouting.documentTypeHash());
   else if (useQueue) window.history.replaceState(null, '', `#${isRoutingRole(role) ? 'doc_router' : 'routing'}/${officeRouting.currentQueue()}`);
@@ -212,7 +215,7 @@ async function enterAccountRole(role, requestedHash = '') {
   else await refreshWorkspace();
   if (current !== roleRequest) return;
   await loadAdmin();
-  if (role === 'ovp_central_records' && requestedTab === 'management') await recordsManagement.open(requestedHash.split('/')[2]);
+  if (isCentralRecords() && requestedTab === 'management' && !recordsFileCodesRequested) await recordsManagement.open(hashPath.split('/')[2]);
   if (isDetail && hashPath.split('/')[2]) await openDocument(decodeURIComponent(hashPath.split('/')[2]));
 }
 
@@ -260,7 +263,8 @@ function setProfile() {
   byId('admin-nav-item').classList.toggle('d-none', !isAdministrator());
   byId('admin-nav-group').classList.toggle('d-none', !isAdministrator());
   document.querySelectorAll('[data-admin-only]').forEach((item) => item.classList.toggle('d-none', !isAdministrator()));
-  document.querySelectorAll('[data-records-management-only]').forEach((item) => item.classList.toggle('d-none', state.activeRole !== 'ovp_central_records' || !accountRoles().includes('ovp_central_records')));
+  document.querySelectorAll('[data-records-management-only]').forEach((item) => item.classList.toggle('d-none', !isCentralRecords()));
+  byId(isAdministrator() ? 'admin-file-codes-panel' : 'section-file-codes').appendChild(byId('file-code-settings'));
   document.querySelectorAll('[data-routing-queue] a').forEach((link) => { link.href = `#${isRoutingRole() ? 'doc_router' : 'routing'}/${link.closest('[data-routing-queue]').dataset.routingQueue}`; });
   const image = byId('user-avatar');
   byId('user-initials').textContent = initials(user.name);
@@ -275,6 +279,16 @@ async function refreshWorkspace() { await officeRouting.refresh(); }
 
 function isAdministrator() {
   return state.user && state.activeRole === 'admin' && accountRoles().includes('admin');
+}
+
+function isCentralRecords() {
+  return state.activeRole === 'ovp_central_records' && accountRoles().includes('ovp_central_records');
+}
+
+function fileCodeSettingsEndpoint() {
+  if (isAdministrator()) return '/api/admin/file-codes';
+  if (isCentralRecords()) return '/api/routing/management/file-codes';
+  return null;
 }
 
 function officeLabel(office) {
@@ -757,19 +771,25 @@ function changeSection(section, documentType) {
   if (isAdministrator() && section === 'dashboard') { section = 'admin'; adminTab = 'overview'; }
   if (state.activeRole === 'university_president') return;
   if (!['documents', 'track'].includes(section)) officeRouting.clearDocumentType();
-  if (!['dashboard', 'statistics', 'documents', 'track', 'admin', 'management'].includes(section) || (section === 'admin' && !isAdministrator())
-    || (section === 'management' && (state.activeRole !== 'ovp_central_records' || !accountRoles().includes('ovp_central_records')))) {
+  if (!['dashboard', 'statistics', 'documents', 'track', 'admin', 'management', 'file-codes'].includes(section) || (section === 'admin' && !isAdministrator())
+    || (['management', 'file-codes'].includes(section) && !isCentralRecords())) {
     section = 'dashboard';
   }
   document.querySelectorAll('.app-section').forEach((element) => element.classList.toggle('d-none', element.id !== `section-${section}`));
   document.querySelectorAll('[data-nav]').forEach((element) => element.classList.toggle('active', element.dataset.nav === section));
   document.querySelectorAll('[data-admin-nav]').forEach((element) => element.classList.toggle('active', section === 'admin' && element.dataset.adminNav === adminTab));
-  if (state.user) window.history.replaceState(null, '', isRoutingRole() ? section === 'dashboard' ? '#doc_router' : section === 'statistics' ? '#doc_router/statistics' : `#doc_router/${officeRouting.currentQueue()}` : `#${section}`);
+  if (state.user) {
+    let hash = `#${section}`;
+    if (section === 'file-codes') hash = recordsFileCodesHash;
+    else if (isRoutingRole()) hash = section === 'dashboard' ? '#doc_router' : section === 'statistics' ? '#doc_router/statistics' : `#doc_router/${officeRouting.currentQueue()}`;
+    window.history.replaceState(null, '', hash);
+  }
   if (section === 'statistics' && state.user && state.activeRole) {
     if (typeof documentType === 'string') officeStatistics.selectType(documentType);
     else officeStatistics.load();
   }
   if (section === 'admin') showAdminTab(adminTab);
+  if (section === 'file-codes') fileCodeSettings.load();
   officeRouting.updateNavigation();
   recordsManagement.markNavigation();
   if (window.Helpers?.isSmallScreen?.()) window.Helpers.setCollapsed(true);

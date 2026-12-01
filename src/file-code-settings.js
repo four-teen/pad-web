@@ -1,4 +1,4 @@
-export function createFileCodeSettings({ api, byId, escapeHtml, isAdministrator }) {
+export function createFileCodeSettings({ api, byId, escapeHtml, endpoint }) {
   let settings = null;
   let generation = 0;
   let saving = false;
@@ -32,7 +32,8 @@ export function createFileCodeSettings({ api, byId, escapeHtml, isAdministrator 
   }
 
   async function load() {
-    if (!isAdministrator() || saving) return;
+    const path = endpoint();
+    if (!path || saving) return;
     const current = ++generation;
     settings = null;
     byId('file-code-save').disabled = true;
@@ -45,17 +46,18 @@ export function createFileCodeSettings({ api, byId, escapeHtml, isAdministrator 
       return;
     }
     try {
-      const response = await api('/api/admin/file-codes' + (value ? `?year=${encodeURIComponent(value)}` : ''));
-      if (current !== generation || !isAdministrator()) return;
+      const response = await api(path + (value ? `?year=${encodeURIComponent(value)}` : ''));
+      if (current !== generation || path !== endpoint()) return;
       render(response.data);
     } catch (failure) {
-      if (current === generation && isAdministrator()) { error(failure.message); preview(); }
+      if (current === generation && path === endpoint()) { error(failure.message); preview(); }
     }
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (!isAdministrator() || saving || !settings || byId('file-code-save').disabled) return;
+    const path = endpoint();
+    if (!path || saving || !settings || byId('file-code-save').disabled) return;
     const current = generation;
     const payload = { year: settings.selected.year, next_number: Number(byId('file-code-next').value), expected_next_number: settings.selected.next_number };
     saving = true;
@@ -66,13 +68,13 @@ export function createFileCodeSettings({ api, byId, escapeHtml, isAdministrator 
     byId('file-code-success').classList.add('d-none');
     error();
     try {
-      const response = await api('/api/admin/file-codes', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (current !== generation || !isAdministrator()) return;
+      const response = await api(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (current !== generation || path !== endpoint()) return;
       render(response.data);
       byId('file-code-success').textContent = `File code settings saved. Next code for ${payload.year}: ${response.data.selected.preview}.`;
       byId('file-code-success').classList.remove('d-none');
     } catch (failure) {
-      if (current === generation && isAdministrator()) {
+      if (current === generation && path === endpoint()) {
         // A failed or stale edit must be refreshed before another save.
         settings = null;
         error(failure.message);

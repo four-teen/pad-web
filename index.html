@@ -150,6 +150,9 @@
             <li class="menu-item d-none" data-records-management-only data-management-nav="documents"><a href="#doc_router/management/documents" class="menu-link"><i class="menu-icon tf-icons bx bx-edit-alt"></i><div>Document Particulars</div></a></li>
             <li class="menu-item d-none" data-records-management-only data-management-nav="personnel"><a href="#doc_router/management/personnel" class="menu-link"><i class="menu-icon tf-icons bx bx-group"></i><div>Faculty / Personnel</div></a></li>
             <li class="menu-item d-none" data-records-management-only data-management-nav="sources"><a href="#doc_router/management/sources" class="menu-link"><i class="menu-icon tf-icons bx bx-buildings"></i><div>Document Sources</div></a></li>
+            <li class="menu-item d-none" data-records-management-only data-nav="file-codes">
+              <a href="#doc_router/management/file-codes" class="menu-link" data-section="file-codes"><i class="menu-icon tf-icons bx bx-hash" aria-hidden="true"></i><div>File code settings</div></a>
+            </li>
             <li id="admin-nav-group" class="menu-header small text-uppercase d-none"><span class="menu-header-text">Administration</span></li>
             <li class="menu-item d-none" data-admin-nav="overview" data-admin-only><a href="#admin" class="menu-link"><i class="menu-icon tf-icons bx bx-grid-alt"></i><div>Admin overview</div></a></li>
             <li id="admin-nav-item" class="menu-item d-none" data-admin-nav="accounts" data-admin-only>
@@ -246,6 +249,29 @@
                 <div class="card"><div class="card-header"><div class="row g-3"><div class="col-md-8"><label class="form-label" for="management-search">Search records</label><input id="management-search" type="search" class="form-control" placeholder="Search file code or name" /></div><div id="management-status-wrap" class="col-md-4 d-none"><label class="form-label" for="management-status">Status</label><select id="management-status" class="form-select"><option value="">All entries</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div></div></div><div id="management-list" aria-live="polite"></div><div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2"><small id="management-count" class="text-muted"></small><div class="btn-group"><button id="management-prev" type="button" class="btn btn-sm btn-outline-secondary">Previous</button><button id="management-next" type="button" class="btn btn-sm btn-outline-secondary">Next</button></div></div></div>
               </section>
 
+              <section id="section-file-codes" class="app-section d-none" aria-labelledby="file-code-title">
+                <div id="file-code-settings">
+                  <div class="card mb-4">
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h2 id="file-code-title" class="h5 mb-1">File code settings</h2><small class="text-muted">Two-digit year and a running number padded to five digits · example: 26-06549</small></div><button id="file-code-refresh" type="button" class="btn btn-outline-secondary btn-sm"><i class="bx bx-refresh me-1"></i> Refresh settings</button></div>
+                    <div class="card-body">
+                      <p>New documents use the current year in Asia/Manila (<strong id="file-code-current-year">—</strong>) and one shared number series across all offices. Select a year to adjust or prepare its next number.</p>
+                      <div id="file-code-error" class="alert alert-danger d-none" role="alert"></div>
+                      <div id="file-code-success" class="alert alert-success d-none" role="status"></div>
+                      <form id="file-code-form">
+                        <div class="row g-4 align-items-start">
+                          <div class="col-md-3"><label for="file-code-year" class="form-label">Year</label><input id="file-code-year" class="form-control" type="number" min="2000" max="2099" step="1" required /></div>
+                          <div class="col-md-4"><label for="file-code-next" class="form-label">Next running number</label><input id="file-code-next" class="form-control" type="number" min="1" max="4294967295" step="1" required /><div id="file-code-minimum" class="form-text"></div></div>
+                          <div class="col-md-5"><span class="form-label d-block">Next file code preview</span><output id="file-code-preview" for="file-code-year file-code-next" class="d-block fs-3 fw-bold reference-number">—</output><small class="text-muted">Enter 6549 to display 06549.</small></div>
+                        </div>
+                        <p class="small text-muted mt-4">Changes apply to future registrations. Existing document codes are preserved. Issued or reserved numbers, including codes of deleted documents, cannot be reused.</p>
+                        <button id="file-code-save" type="submit" class="btn btn-primary" disabled><i class="bx bx-save me-1"></i> Save file code settings</button>
+                      </form>
+                    </div>
+                  </div>
+                  <div class="card"><div class="card-header"><h5 class="mb-1">Annual number series</h5><small class="text-muted">The next code can advance as offices register documents. Refresh to see the latest number.</small></div><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Year</th><th>Issued / reserved through</th><th>Next file code</th></tr></thead><tbody id="file-code-series"><tr><td colspan="3" class="text-center text-muted py-4">Loading number series…</td></tr></tbody></table></div></div>
+                </div>
+              </section>
+
               <section id="section-admin" class="app-section d-none">
                 <div class="admin-page-heading"><div><p class="eyebrow">UNIVERSITY ADMINISTRATION</p><h1 id="admin-page-title">Administrator overview</h1><p id="admin-page-description">Account access, office coverage, and the records behind your university.</p></div><button id="admin-overview-refresh" type="button" class="btn btn-outline-primary"><i class="bx bx-refresh me-1" aria-hidden="true"></i> Refresh</button></div>
                 <nav class="admin-page-nav" aria-label="Administration pages">
@@ -271,26 +297,7 @@
                   </div>
                   <div class="admin-overview-footer"><span>Based on approved accounts and the routing office directory.</span></div>
                 </div>
-                <div id="admin-file-codes-panel" class="d-none">
-                  <div class="card mb-4">
-                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h5 class="mb-1">File code settings</h5><small class="text-muted">Two-digit year and a running number padded to five digits · example: 26-06549</small></div><button id="file-code-refresh" type="button" class="btn btn-outline-secondary btn-sm"><i class="bx bx-refresh me-1"></i> Refresh settings</button></div>
-                    <div class="card-body">
-                      <p>New documents use the current year in Asia/Manila (<strong id="file-code-current-year">—</strong>) and one shared number series across all offices. Select a year to adjust or prepare its next number.</p>
-                      <div id="file-code-error" class="alert alert-danger d-none" role="alert"></div>
-                      <div id="file-code-success" class="alert alert-success d-none" role="status"></div>
-                      <form id="file-code-form">
-                        <div class="row g-4 align-items-start">
-                          <div class="col-md-3"><label for="file-code-year" class="form-label">Year</label><input id="file-code-year" class="form-control" type="number" min="2000" max="2099" step="1" required /></div>
-                          <div class="col-md-4"><label for="file-code-next" class="form-label">Next running number</label><input id="file-code-next" class="form-control" type="number" min="1" max="4294967295" step="1" required /><div id="file-code-minimum" class="form-text"></div></div>
-                          <div class="col-md-5"><span class="form-label d-block">Next file code preview</span><output id="file-code-preview" for="file-code-year file-code-next" class="d-block fs-3 fw-bold reference-number">—</output><small class="text-muted">Enter 6549 to display 06549.</small></div>
-                        </div>
-                        <p class="small text-muted mt-4">Changes apply to future registrations. Existing document codes are preserved. Issued or reserved numbers, including codes of deleted documents, cannot be reused.</p>
-                        <button id="file-code-save" type="submit" class="btn btn-primary" disabled><i class="bx bx-save me-1"></i> Save file code settings</button>
-                      </form>
-                    </div>
-                  </div>
-                  <div class="card"><div class="card-header"><h5 class="mb-1">Annual number series</h5><small class="text-muted">The next code can advance as offices register documents. Refresh to see the latest number.</small></div><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Year</th><th>Issued / reserved through</th><th>Next file code</th></tr></thead><tbody id="file-code-series"><tr><td colspan="3" class="text-center text-muted py-4">Loading number series…</td></tr></tbody></table></div></div>
-                </div>
+                <div id="admin-file-codes-panel" class="d-none"></div>
                 <div id="admin-database-panel" class="d-none">
                   <div class="card mb-4"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h5 class="mb-1">Database management</h5><small class="text-danger">Highest administrative operation · Administrator only</small></div><button id="database-refresh" type="button" class="btn btn-outline-secondary btn-sm"><i class="bx bx-refresh me-1"></i> Refresh counts</button></div><div class="card-body"><p class="mb-3">Review the affected tables before clearing their contents. A recovery backup is saved before deletion and every completed operation is logged. Login/access tables, document-number counters, and the operation log are protected.</p><div id="database-setup-notice" class="alert alert-info d-none">Database maintenance setup is required before clearing contents.</div><div id="database-error" class="alert alert-danger d-none" role="alert"></div><div id="database-success" class="alert alert-success d-none" role="status"></div><div class="border rounded p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"><div><strong class="d-block">All document records</strong><small class="text-muted"><span id="database-document-count">—</span> documents. Also clears their routing history, PAD reviews, personnel links, and travel details. Uploaded files are retained for recovery; file codes are not reused.</small></div><button id="database-clear-documents" type="button" class="btn btn-danger" disabled>Clear all document records</button></div></div></div>
                   <div class="card mb-4"><div class="card-header"><h5 class="mb-1">Tables &amp; record counts</h5><small class="text-muted">Linked references must be resolved before clearing a parent table. Empty and protected tables have no clear action.</small></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Table</th><th class="text-end">Records</th><th>Availability / affected content</th><th class="text-end">Operation</th></tr></thead><tbody id="database-tables"><tr><td colspan="4" class="text-center text-muted py-4">Loading table counts…</td></tr></tbody></table></div></div>

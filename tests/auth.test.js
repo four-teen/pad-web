@@ -260,6 +260,7 @@ function page({ token, authorize = true, restore = true, role = 'staff',
           contains: (name) => classes.has(name), toggle: (name, on) => on ? classes.add(name) : classes.delete(name) },
         addEventListener(name, handler) { this[name] = handler; },
         setAttribute(name, value) { attributes.set(name, value); }, getAttribute(name) { return attributes.get(name); }, reset() {}, focus() {}, scrollIntoView() {}, querySelectorAll: () => [],
+        appendChild(child) { child.parentElement = this; },
         replaceChildren() { this.innerHTML = ''; },
       });
     }
@@ -273,8 +274,8 @@ function page({ token, authorize = true, restore = true, role = 'staff',
   let googleResizeCallback;
   let disabledAutoSelect = 0;
   let currentUrl = '/';
-  const sections = ['dashboard', 'statistics', 'documents', 'track', 'admin', 'management'].map((name) => element(`section-${name}`));
-  const navigation = ['dashboard', 'statistics', 'documents', 'track', 'admin'].map((name) => {
+  const sections = ['dashboard', 'statistics', 'documents', 'track', 'admin', 'management', 'file-codes'].map((name) => element(`section-${name}`));
+  const navigation = ['dashboard', 'statistics', 'documents', 'track', 'admin', 'file-codes'].map((name) => {
     const item = element(`nav-${name}`);
     item.dataset.nav = name;
     return item;
@@ -290,7 +291,7 @@ function page({ token, authorize = true, restore = true, role = 'staff',
     Headers, URL, URLSearchParams, Intl, Date, console, setTimeout, clearTimeout, AbortController, FormData: formData,
     localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
     bootstrap: { Modal: class { constructor(target) { this.target = target; } hide() { this.target.visible = false; } show() { this.target.visible = true; } } },
-    document: { getElementById: element, addEventListener() {}, querySelectorAll: (selector) => selector === '.app-section' ? sections : selector === '[data-nav]' ? navigation : selector === '[data-queue-count]' ? queueCounts : selector === '[data-open-upload], #new-document-button' ? registrationButtons : [],
+    document: { getElementById: element, addEventListener() {}, querySelectorAll: (selector) => selector === '.app-section' ? sections : selector === '[data-nav]' ? navigation : selector === '[data-queue-count]' ? queueCounts : selector === '[data-records-management-only]' ? [element('nav-file-codes')] : selector === '[data-open-upload], #new-document-button' ? registrationButtons : [],
       head: { appendChild(script) { script.onload(); } }, createElement: () => ({ remove() {} }) },
     window: { crypto: webcrypto, jQuery: jquery, scrollTo() {}, addEventListener() {}, location: { origin, pathname, search: '', hash },
       ResizeObserver: class {
@@ -499,6 +500,7 @@ test('administrator file code menu loads its form and previews and saves a new s
   await flush();
   assert.equal(app.url(), '#admin/file-codes');
   assert.equal(app.element('admin-file-codes-panel').classList.contains('d-none'), false);
+  assert.equal(app.element('file-code-settings').parentElement.id, 'admin-file-codes-panel');
   assert.equal(app.element('admin-accounts-panel').classList.contains('d-none'), true);
   assert.equal(app.element('file-code-year').value, '2026');
   assert.equal(app.element('file-code-next').value, '6549');
@@ -541,6 +543,46 @@ test('office roles cannot open administrator file code settings', async () => {
   vm.runInContext("showAdminTab('file-codes')", app.context);
   assert.equal(app.calls.some(call => call.path.startsWith('/api/admin/file-codes')), false);
   assert.equal(app.element('section-admin').classList.contains('d-none'), true);
+});
+
+test('Central Records can open and update file codes in its management workspace', async () => {
+  const endpoint = '/api/doc_router/routing/management/file-codes';
+  const hash = '#doc_router/management/file-codes';
+  const app = page({ token: 'sample', hash, profile: { roles: ['ovp_central_records'], office_id: 2 }, respond(path, options) {
+    if (path !== endpoint) return;
+    if (options.method !== 'PATCH') return { body: { data: fileCodeData } };
+    const selected = { year: 2026, last_number: 6999, next_number: 7000, preview: '26-07000' };
+    return { body: { data: { ...fileCodeData, selected, series: [selected] } } };
+  } });
+  await flush();
+  assert.equal(app.url(), hash);
+  assert.equal(app.element('section-file-codes').classList.contains('d-none'), false);
+  assert.equal(app.element('file-code-settings').parentElement.id, 'section-file-codes');
+  assert.equal(app.element('nav-file-codes').classList.contains('d-none'), false);
+  assert.equal(app.element('nav-file-codes').classList.contains('active'), true);
+  assert.equal(app.element('section-admin').classList.contains('d-none'), true);
+  assert.equal(app.element('file-code-preview').textContent, '26-06549');
+  app.element('file-code-next').value = '7000'; app.element('file-code-next').input();
+  assert.equal(app.element('file-code-preview').textContent, '26-07000');
+  await app.element('file-code-form').submit({ preventDefault() {} });
+  const request = app.calls.find(call => call.path === endpoint && call.options.method === 'PATCH');
+  assert.equal(request.options.headers.get('X-PAD-Role'), 'ovp_central_records');
+  assert.deepEqual(JSON.parse(request.options.body), { year: 2026, next_number: 7000, expected_next_number: 6549 });
+  assert.match(app.element('file-code-success').textContent, /26-07000/);
+  assert.equal(app.calls.some(call => call.path.startsWith('/api/admin/')), false);
+});
+
+test('other routing roles cannot open Central Records file code settings', async () => {
+  for (const role of ['ovp_pad', 'sksu_officials']) {
+    const app = page({ token: 'sample', hash: '#doc_router/management/file-codes', activeRole: role,
+      profile: { roles: [role, 'ovp_central_records'], office_id: 2 } });
+    await flush();
+    assert.equal(app.url(), '#doc_router');
+    assert.equal(app.element('nav-file-codes').classList.contains('d-none'), true);
+    vm.runInContext("changeSection('file-codes')", app.context);
+    assert.equal(app.element('section-file-codes').classList.contains('d-none'), true);
+    assert.equal(app.calls.some(call => call.path.endsWith('/file-codes')), false);
+  }
 });
 
 test('administrator database page loads counts and protected-table explanations', async () => {
